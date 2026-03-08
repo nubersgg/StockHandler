@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Axolotl</title>
+    <style>
+        :root {
+            --bg: #1e1e2e;
+            --surface: #313244;
+            --text: #cdd6f4;
+            --primary: #89b4fa;
+            --danger: #f38ba8;
+            --warning: #f9e2af;
+            --success: #a6e3a1;
+        }
+        
+        body { 
+            font-family: 'Segoe UI', system-ui, sans-serif; 
+            background: var(--bg); 
+            color: var(--text); 
+            padding: 2rem; 
+            margin: 0; 
+        }
+        
+        .container { 
+            max-width: 900px; 
+            margin: 0 auto; 
+        }
+
+        .search-bar { 
+            width: 100%; 
+            padding: 1rem; 
+            border-radius: 8px; 
+            border: 1px solid #45475a; 
+            background: var(--surface); 
+            color: var(--text); 
+            font-size: 1.1rem; 
+            margin-bottom: 2rem; 
+            box-sizing: border-box; 
+        }
+
+        .product-list { 
+            display: flex; 
+            flex-direction: column; 
+            gap: 1rem; 
+            max-height: 75vh; 
+            overflow-y: auto; 
+            padding-right: 10px; 
+        }
+
+        /* Custom Scrollbar */
+        .product-list::-webkit-scrollbar { width: 8px; }
+        .product-list::-webkit-scrollbar-track { background: var(--bg); }
+        .product-list::-webkit-scrollbar-thumb { background: #45475a; border-radius: 4px; }
+
+        .product-card { 
+            background: var(--surface); 
+            padding: 1.5rem; 
+            border-radius: 8px; 
+            display: grid; 
+            grid-template-columns: 1fr 1fr 1.5fr auto; 
+            gap: 1.5rem; 
+            align-items: center; 
+        }
+
+        .input-group { 
+            display: flex; 
+            flex-direction: column; 
+            gap: 0.5rem; 
+        }
+
+        .input-group label { 
+            font-size: 0.85rem; 
+            opacity: 0.7; 
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .input-group input { 
+            padding: 0.6rem; 
+            border-radius: 6px; 
+            border: 1px solid #45475a; 
+            background: #181825; 
+            color: var(--text); 
+            font-size: 1rem;
+        }
+
+        .input-group input[readonly] {
+            border-color: transparent;
+            background: rgba(24, 24, 37, 0.5);
+        }
+
+        .stock-container { 
+            display: flex; 
+            flex-direction: column; 
+            gap: 0.5rem; 
+        }
+
+        .stock-label {
+            font-size: 0.85rem;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .stock-bar-bg { 
+            width: 100%; 
+            height: 10px; 
+            background: #181825; 
+            border-radius: 5px; 
+            overflow: hidden; 
+        }
+
+        .stock-bar-fill { 
+            height: 100%; 
+            transition: width 0.4s ease; 
+        }
+
+        .priority { 
+            padding: 0.4rem 1rem; 
+            border-radius: 20px; 
+            font-size: 0.85rem; 
+            font-weight: bold; 
+            text-align: center; 
+            text-transform: uppercase;
+        }
+
+        .priority-High { background: rgba(243, 139, 168, 0.2); color: var(--danger); border: 1px solid var(--danger); }
+        .priority-Medium { background: rgba(249, 226, 175, 0.2); color: var(--warning); border: 1px solid var(--warning); }
+        .priority-Low { background: rgba(166, 227, 161, 0.2); color: var(--success); border: 1px solid var(--success); }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Warp Axolotl</h1>
+        <p id="lastUpdated" style="opacity: 0.6; font-size: 0.9rem; margin-top: -10px; margin-bottom: 20px;">
+            Checking for updates...
+        </p>
+        <input type="text" id="searchInput" class="search-bar" placeholder="Search blocks or items...">
+        <div class="product-list" id="productList">
+            </div>
+    </div>
+
+    <script>
+        // --- IMPORTANT: REPLACE WITH YOUR RAW GIST URL ---
+        // Go to your gist, click "Raw", and paste that URL here.
+
+        let productsData = [];
+        const GIST_ID = 'f8a0c56dc7a243335c62e06f068c6bbe';
+        const API_URL = `https://api.github.com/gists/${GIST_ID}`;
+
+        async function fetchStockData() {
+            try {
+                const response = await fetch(API_URL);
+                const gistData = await response.json();
+
+                // GitHub provides the timestamp in ISO format (e.g., 2024-03-08T12:00:00Z)
+                const lastUpdated = new Date(gistData.updated_at);
+                displayTimestamp(lastUpdated);
+
+                // The actual JSON content is stored as a string inside the 'files' object
+                // Replace 'data.json' with the actual filename in your Gist
+                const fileName = Object.keys(gistData.files)[0]; 
+                const content = JSON.parse(gistData.files[fileName].content);
+
+                processData(content);
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('lastUpdated').innerText = "Error loading timestamp.";
+            }
+        }
+
+        function displayTimestamp(date) {
+            const options = { 
+                month: 'short', day: 'numeric', 
+                hour: '2-digit', minute: '2-digit', second: '2-digit' 
+            };
+            const formattedDate = date.toLocaleTimeString(undefined, options);
+            document.getElementById('lastUpdated').innerText = `Last Sync: ${formattedDate}`;
+        }
+
+        function processData(data) {
+            const priorityWeights = { 'High': 3, 'Medium': 2, 'Low': 1 };
+
+            productsData = Object.entries(data).map(([name, info]) => {
+                const percentage = Math.round((info.strength / 15) * 100);
+                const emptiness = 15 - info.strength;
+                const sortScore = emptiness * (priorityWeights[info.priority] || 1);
+
+                return {
+                    name: name,
+                    strength: info.strength,
+                    percentage: percentage,
+                    priority: info.priority,
+                    price: info.price || "Price not set", // Pulls the price from your JSON
+                    sortScore: sortScore
+                };
+            });
+
+            productsData.sort((a, b) => b.sortScore - a.sortScore);
+            renderProducts(productsData);
+        }
+
+        function renderProducts(items) {
+            const container = document.getElementById('productList');
+            container.innerHTML = '';
+
+            items.forEach(item => {
+                let barColor = 'var(--success)';
+                if (item.percentage <= 25) barColor = 'var(--danger)';
+                else if (item.percentage <= 50) barColor = 'var(--warning)';
+
+                const card = document.createElement('div');
+                card.className = 'product-card';
+                card.innerHTML = `
+                    <div class="input-group">
+                        <label>Item Name</label>
+                        <input type="text" value="${item.name}" readonly>
+                    </div>
+                    <div class="input-group">
+                        <label>Price</label>
+                        <input type="text" value="${item.price}" readonly>
+                    </div>
+                    <div class="stock-container">
+                        <div class="stock-label">
+                            <span>Stock Level</span>
+                            <span>${item.percentage}% (${item.strength}/15)</span>
+                        </div>
+                        <div class="stock-bar-bg">
+                            <div class="stock-bar-fill" style="width: ${item.percentage}%; background-color: ${barColor}"></div>
+                        </div>
+                    </div>
+                    <div class="priority priority-${item.priority}">${item.priority}</div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        document.getElementById('searchInput').addEventListener('input', (e) => {
+            const searchTerm = e.target.value.toLowerCase();
+            const filtered = productsData.filter(p => p.name.toLowerCase().includes(searchTerm));
+            renderProducts(filtered);
+        });
+
+        // Initialize
+        fetchStockData();
+    </script>
+</body>
+</html>
